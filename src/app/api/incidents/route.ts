@@ -69,13 +69,31 @@ export async function POST(request: Request) {
   const base = createFloodDemoScenario();
   const id = `inc-${data.disasterType}-${Date.now().toString(36)}`;
 
+  // Give each disaster type a distinct regional coordinate offset & road-risk profile
+  const regionOffsets: Record<string, { dLat: number; dLng: number }> = {
+    flood: { dLat: 0, dLng: 0 },
+    cyclone: { dLat: 0.04, dLng: 0.03 },
+    earthquake: { dLat: -0.05, dLng: -0.04 },
+    wildfire: { dLat: 0.06, dLng: -0.06 },
+    landslide: { dLat: -0.03, dLng: 0.05 },
+    industrial: { dLat: 0.02, dLng: -0.02 },
+  };
+  const offset = regionOffsets[data.disasterType] ?? { dLat: 0.01, dLng: 0.01 };
+
+  const shiftPoint = (p: { lat: number; lng: number }) => ({
+    lat: Math.round((p.lat + offset.dLat) * 10000) / 10000,
+    lng: Math.round((p.lng + offset.dLng) * 10000) / 10000,
+  });
+
   const customZones = base.zones.map((z, idx) => {
+    const shifted = shiftPoint(z.coordinates);
     if (idx === 0 && data.zoneName) {
       return {
         ...z,
         id: `${id}-zone-1`,
         incidentId: id,
         name: data.zoneName,
+        coordinates: shifted,
         estimatedPopulation: data.estimatedPopulation ?? z.estimatedPopulation,
         requiredSupplies: data.requiredSupplies ?? z.requiredSupplies,
         urgencyIndex: Math.min(100, 65 + data.severity * 6),
@@ -85,6 +103,7 @@ export async function POST(request: Request) {
       ...z,
       id: `${id}-zone-${idx + 1}`,
       incidentId: id,
+      coordinates: shifted,
     };
   });
 
@@ -100,10 +119,22 @@ export async function POST(request: Request) {
       reportedAt: new Date().toISOString(),
       status: "active",
       isSimulated: true,
-      center: base.incident.center,
+      center: shiftPoint(base.incident.center),
       ownerId: session.uid,
     },
     zones: customZones,
+    warehouses: base.warehouses.map((w) => ({
+      ...w,
+      coordinates: shiftPoint(w.coordinates),
+    })),
+    shelters: base.shelters.map((s) => ({
+      ...s,
+      coordinates: shiftPoint(s.coordinates),
+    })),
+    nodes: base.nodes.map((n) => ({
+      ...n,
+      coordinates: shiftPoint(n.coordinates),
+    })),
     currentPlan: null,
     previousPlan: null,
   };

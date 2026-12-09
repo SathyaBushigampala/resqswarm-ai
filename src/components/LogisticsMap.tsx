@@ -126,13 +126,13 @@ function TacticalNetworkSvgMap({
     const height = 430;
     const x =
       ((lng - bounds.minLng) / Math.max(0.001, bounds.maxLng - bounds.minLng)) *
-        (width - 100) +
-      50;
+        (width - 110) +
+      55;
     const y =
       height -
-      50 -
+      55 -
       ((lat - bounds.minLat) / Math.max(0.001, bounds.maxLat - bounds.minLat)) *
-        (height - 100);
+        (height - 110);
     return { x, y };
   };
 
@@ -141,22 +141,26 @@ function TacticalNetworkSvgMap({
     [scenario.nodes]
   );
 
-  const activeSegmentIds = useMemo(() => {
-    const set = new Set<string>();
-    const reroutedSet = new Set<string>();
+  const activeRoutesBySegment = useMemo(() => {
+    const map = new Map<
+      string,
+      { callsign: string; rerouted: boolean; minutes: number }
+    >();
     const allocations = scenario.currentPlan?.relief.allocations ?? [];
     for (const alloc of allocations) {
       for (const step of alloc.route.steps) {
-        set.add(step.segmentId);
-        if (alloc.deliveryStatus === "rerouted") {
-          reroutedSet.add(step.segmentId);
-        }
+        map.set(step.segmentId, {
+          callsign: alloc.vehicleCallsign,
+          rerouted: alloc.deliveryStatus === "rerouted",
+          minutes: alloc.route.totalMinutes,
+        });
       }
     }
-    return { active: set, rerouted: reroutedSet };
+    return map;
   }, [scenario.currentPlan]);
 
   const selectedSeg = scenario.roadSegments.find((s) => s.id === selectedSegId);
+  const disasterType = scenario.incident.disasterType;
 
   return (
     <div className="space-y-3">
@@ -164,23 +168,26 @@ function TacticalNetworkSvgMap({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5 font-medium text-sky-300">
-              <span className="h-2.5 w-2.5 rounded-full bg-sky-400" /> Depot / Warehouse
+              <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" /> Depot
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-rose-300">
               <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Critical Zone
             </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-300">
-              <span className="h-0.5 w-4 bg-sky-400" /> Active Route
+            <span className="inline-flex items-center gap-1.5 font-medium text-teal-300">
+              <span className="h-2 w-2 rotate-45 bg-teal-400" /> Shelter
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-sky-300">
+              <span className="h-0.5 w-4 bg-sky-400" /> Dispatch Route
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-amber-300">
               <span className="h-0.5 w-4 bg-amber-400" /> Rerouted Path
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-red-400">
-              <span className="h-0.5 w-4 border-t-2 border-dashed border-red-500" /> Blocked Road
+              <span className="h-0.5 w-4 border-t-2 border-dashed border-red-500" /> Blocked
             </span>
           </div>
           <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
-            Click any corridor to inspect or block
+            {disasterType.toUpperCase()} SECTOR · Click corridor to inspect/block
           </span>
         </div>
 
@@ -190,7 +197,6 @@ function TacticalNetworkSvgMap({
           aria-label="Interactive emergency logistics and supply route network map"
           className="h-[360px] w-full select-none sm:h-[420px]"
         >
-          {/* Subtle coordinate grid */}
           <defs>
             <pattern
               id="tactical-grid"
@@ -205,8 +211,94 @@ function TacticalNetworkSvgMap({
                 strokeWidth="1"
               />
             </pattern>
+            <radialGradient id="basin-glow" cx="55%" cy="55%" r="55%">
+              <stop
+                offset="0%"
+                stopColor={
+                  disasterType === "wildfire"
+                    ? "#ea580c"
+                    : disasterType === "earthquake"
+                      ? "#a855f7"
+                      : "#0284c7"
+                }
+                stopOpacity="0.16"
+              />
+              <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+            </radialGradient>
+            <marker
+              id="arrow-active"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="5"
+              markerHeight="5"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker
+              id="arrow-reroute"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="5"
+              markerHeight="5"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+            </marker>
           </defs>
+
           <rect width="820" height="430" fill="url(#tactical-grid)" />
+          <rect width="820" height="430" fill="url(#basin-glow)" />
+
+          {/* Disaster-Specific Topographic / Hydrological Overlay */}
+          {disasterType === "flood" || disasterType === "cyclone" ? (
+            <g opacity="0.35">
+              <path
+                d="M 730 0 Q 705 140 740 260 T 720 430 L 820 430 L 820 0 Z"
+                fill="#0c4a6e"
+              />
+              <path
+                d="M 120 260 Q 340 245 480 235 T 735 215"
+                fill="none"
+                stroke="#0ea5e9"
+                strokeWidth="12"
+                strokeLinecap="round"
+                opacity="0.35"
+              />
+              <text
+                x="760"
+                y="210"
+                textAnchor="middle"
+                transform="rotate(-90 760 210)"
+                className="fill-sky-300 text-[10px] font-semibold tracking-widest"
+              >
+                COASTAL SURGE ZONE
+              </text>
+            </g>
+          ) : (
+            <g opacity="0.28">
+              <circle
+                cx="410"
+                cy="215"
+                r="145"
+                fill="none"
+                stroke={disasterType === "wildfire" ? "#f97316" : "#c084fc"}
+                strokeWidth="1.5"
+                strokeDasharray="6 6"
+              />
+              <circle
+                cx="410"
+                cy="215"
+                r="85"
+                fill="none"
+                stroke={disasterType === "wildfire" ? "#fb923c" : "#d8b4fe"}
+                strokeWidth="1.5"
+                strokeDasharray="4 4"
+              />
+            </g>
+          )}
 
           {/* Road Segments */}
           {scenario.roadSegments.map((seg) => {
@@ -220,8 +312,9 @@ function TacticalNetworkSvgMap({
             const my = (p1.y + p2.y) / 2;
 
             const isBlocked = seg.status === "blocked";
-            const isRerouted = activeSegmentIds.rerouted.has(seg.id);
-            const isActive = activeSegmentIds.active.has(seg.id);
+            const routeInfo = activeRoutesBySegment.get(seg.id);
+            const isRerouted = Boolean(routeInfo?.rerouted);
+            const isActive = Boolean(routeInfo);
             const isSelected = selectedSegId === seg.id;
 
             const stroke = isBlocked
@@ -238,14 +331,13 @@ function TacticalNetworkSvgMap({
                 className="cursor-pointer"
                 onClick={() => setSelectedSegId(seg.id)}
               >
-                {/* Invisible wider hit target for easy click/tap */}
                 <line
                   x1={p1.x}
                   y1={p1.y}
                   x2={p2.x}
                   y2={p2.y}
                   stroke="transparent"
-                  strokeWidth={16}
+                  strokeWidth={18}
                 />
                 <line
                   x1={p1.x}
@@ -255,11 +347,41 @@ function TacticalNetworkSvgMap({
                   stroke={stroke}
                   strokeWidth={isSelected ? 6 : isActive || isBlocked ? 4 : 2}
                   strokeDasharray={isBlocked ? "7 5" : undefined}
-                  strokeOpacity={isActive || isBlocked ? 0.95 : 0.65}
+                  strokeOpacity={isActive || isBlocked ? 0.95 : 0.6}
+                  markerEnd={
+                    isBlocked
+                      ? undefined
+                      : isRerouted
+                        ? "url(#arrow-reroute)"
+                        : isActive
+                          ? "url(#arrow-active)"
+                          : undefined
+                  }
                 />
-                {isBlocked && (
+                {routeInfo && !isBlocked ? (
                   <g transform={`translate(${mx}, ${my})`}>
-                    <circle r="10" fill="#7f1d1d" stroke="#ef4444" strokeWidth="2" />
+                    <rect
+                      x="-36"
+                      y="-9"
+                      width="72"
+                      height="18"
+                      rx="4"
+                      fill={isRerouted ? "#78350f" : "#0c4a6e"}
+                      stroke={isRerouted ? "#f59e0b" : "#38bdf8"}
+                      strokeWidth="1"
+                    />
+                    <text
+                      y="3"
+                      textAnchor="middle"
+                      className="fill-white text-[9px] font-bold"
+                    >
+                      {routeInfo.callsign.replace("RESQ-", "")} · {seg.baseTravelMinutes}m
+                    </text>
+                  </g>
+                ) : null}
+                {isBlocked ? (
+                  <g transform={`translate(${mx}, ${my})`}>
+                    <circle r="11" fill="#7f1d1d" stroke="#ef4444" strokeWidth="2" />
                     <path
                       d="M-4 -4 L4 4 M4 -4 L-4 4"
                       stroke="#fecaca"
@@ -267,7 +389,7 @@ function TacticalNetworkSvgMap({
                       strokeLinecap="round"
                     />
                   </g>
-                )}
+                ) : null}
               </g>
             );
           })}
@@ -291,27 +413,58 @@ function TacticalNetworkSvgMap({
               );
             })}
 
+          {/* Shelters */}
+          {scenario.shelters.map((sh) => {
+            const p = project(sh.coordinates.lat, sh.coordinates.lng);
+            return (
+              <g key={sh.id} transform={`translate(${p.x + 14}, ${p.y + 12})`}>
+                <rect
+                  x="-5"
+                  y="-5"
+                  width="10"
+                  height="10"
+                  transform="rotate(45)"
+                  fill="#14b8a6"
+                  stroke="#0f172a"
+                  strokeWidth="1.5"
+                />
+              </g>
+            );
+          })}
+
           {/* Warehouses */}
           {scenario.warehouses.map((wh: Warehouse) => {
             const p = project(wh.coordinates.lat, wh.coordinates.lng);
+            const totalStock =
+              wh.inventory.water +
+              wh.inventory.food +
+              wh.inventory.medical +
+              wh.inventory.rescue;
             return (
               <g key={wh.id} transform={`translate(${p.x}, ${p.y})`}>
                 <rect
-                  x="-11"
-                  y="-11"
-                  width="22"
-                  height="22"
-                  rx="5"
+                  x="-12"
+                  y="-12"
+                  width="24"
+                  height="24"
+                  rx="6"
                   fill="#0284c7"
                   stroke="#e0f2fe"
                   strokeWidth="2"
                 />
                 <text
+                  y="3"
+                  textAnchor="middle"
+                  className="fill-white text-[9px] font-black"
+                >
+                  DEP
+                </text>
+                <text
                   y="24"
                   textAnchor="middle"
-                  className="fill-sky-200 text-[11px] font-semibold"
+                  className="fill-sky-200 text-[10px] font-semibold"
                 >
-                  {wh.name.split("(")[0].trim()}
+                  {wh.name.split("(")[0].trim()} ({totalStock.toLocaleString("en-US")})
                 </text>
               </g>
             );
@@ -332,7 +485,17 @@ function TacticalNetworkSvgMap({
                   : "#10b981";
             return (
               <g key={zone.id} transform={`translate(${p.x}, ${p.y})`}>
-                <circle r="18" fill={fill} fillOpacity="0.22" />
+                {tier === "CRITICAL" ? (
+                  <circle
+                    r="24"
+                    fill="none"
+                    stroke="#fb7185"
+                    strokeWidth="1.5"
+                    strokeDasharray="3 3"
+                    opacity="0.7"
+                  />
+                ) : null}
+                <circle r="17" fill={fill} fillOpacity="0.22" />
                 <circle
                   r="10"
                   fill={fill}
@@ -408,6 +571,11 @@ export function LogisticsMap({
   const [viewMode, setViewMode] = useState<"tactical" | "google">(
     googleMapsKeyConfigured ? "google" : "tactical"
   );
+  const [focusedCoords, setFocusedCoords] = useState(scenario.incident.center);
+
+  useEffect(() => {
+    setFocusedCoords(scenario.incident.center);
+  }, [scenario.incident.id, scenario.incident.center]);
 
   const allocations = scenario.currentPlan?.relief.allocations ?? [];
 
@@ -441,16 +609,10 @@ export function LogisticsMap({
           <button
             type="button"
             onClick={() => setViewMode("google")}
-            disabled={!googleMapsKeyConfigured}
-            title={
-              googleMapsKeyConfigured
-                ? "Switch to live Google Maps Platform view"
-                : "Configure NEXT_PUBLIC_GOOGLE_MAPS_API_KEY to enable live Google Maps tiles"
-            }
             className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
               viewMode === "google"
                 ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Google Maps Live
@@ -458,51 +620,92 @@ export function LogisticsMap({
         </div>
       </div>
 
-      {viewMode === "google" && googleMapsKeyConfigured && apiKey ? (
-        <div className="h-[420px] w-full overflow-hidden rounded-xl border border-slate-200">
-          <APIProvider apiKey={apiKey}>
-            <GoogleMap
-              style={{ width: "100%", height: "100%" }}
-              defaultCenter={scenario.incident.center}
-              defaultZoom={11}
-              mapId={mapId}
-              internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
-            >
-              {scenario.warehouses.map((wh) => (
-                <AdvancedMarker
-                  key={wh.id}
-                  position={wh.coordinates}
-                  title={`Warehouse: ${wh.name}`}
-                >
-                  <Pin
-                    background="#0284c7"
-                    borderColor="#e0f2fe"
-                    glyphColor="#ffffff"
-                  />
-                </AdvancedMarker>
-              ))}
-              {scenario.zones.map((zone) => (
-                <AdvancedMarker
-                  key={zone.id}
-                  position={zone.coordinates}
-                  title={`Affected Zone: ${zone.name}`}
-                >
-                  <Pin
-                    background={
-                      zone.priorityTier === "CRITICAL" ? "#e11d48" : "#d97706"
-                    }
-                    borderColor="#ffffff"
-                    glyphColor="#ffffff"
-                  />
-                </AdvancedMarker>
-              ))}
-              <GoogleRoutesOverlay
-                allocations={allocations}
-                nodes={scenario.nodes}
+      {viewMode === "google" ? (
+        googleMapsKeyConfigured && apiKey ? (
+          <div className="h-[420px] w-full overflow-hidden rounded-xl border border-slate-200">
+            <APIProvider apiKey={apiKey}>
+              <GoogleMap
+                style={{ width: "100%", height: "100%" }}
+                defaultCenter={scenario.incident.center}
+                defaultZoom={11}
+                mapId={mapId}
+                internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
+              >
+                {scenario.warehouses.map((wh) => (
+                  <AdvancedMarker
+                    key={wh.id}
+                    position={wh.coordinates}
+                    title={`Warehouse: ${wh.name}`}
+                  >
+                    <Pin
+                      background="#0284c7"
+                      borderColor="#e0f2fe"
+                      glyphColor="#ffffff"
+                    />
+                  </AdvancedMarker>
+                ))}
+                {scenario.zones.map((zone) => (
+                  <AdvancedMarker
+                    key={zone.id}
+                    position={zone.coordinates}
+                    title={`Affected Zone: ${zone.name}`}
+                  >
+                    <Pin
+                      background={
+                        zone.priorityTier === "CRITICAL" ? "#e11d48" : "#d97706"
+                      }
+                      borderColor="#ffffff"
+                      glyphColor="#ffffff"
+                    />
+                  </AdvancedMarker>
+                ))}
+                <GoogleRoutesOverlay
+                  allocations={allocations}
+                  nodes={scenario.nodes}
+                />
+              </GoogleMap>
+            </APIProvider>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+              <span>
+                <strong>Google Maps Street View:</strong> Jump to any depot or affected zone below. (Add <code className="font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> for live <code className="font-mono">Route.computeRoutes()</code> polylines.)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {scenario.zones.map((z) => (
+                  <button
+                    key={z.id}
+                    type="button"
+                    onClick={() => setFocusedCoords(z.coordinates)}
+                    className="rounded border border-sky-300 bg-white px-2 py-0.5 text-[11px] font-medium text-sky-900 hover:bg-sky-100"
+                  >
+                    {z.name.split(" ")[0]}
+                  </button>
+                ))}
+                {scenario.warehouses.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setFocusedCoords(w.coordinates)}
+                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
+                  >
+                    {w.name.split("(")[0].trim()}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="h-[380px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+              <iframe
+                title={`Google Maps view for ${scenario.incident.regionName}`}
+                src={`https://maps.google.com/maps?q=${focusedCoords.lat},${focusedCoords.lng}&z=13&output=embed`}
+                className="h-full w-full border-0"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
               />
-            </GoogleMap>
-          </APIProvider>
-        </div>
+            </div>
+          </div>
+        )
       ) : (
         <TacticalNetworkSvgMap
           scenario={scenario}

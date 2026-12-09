@@ -326,9 +326,6 @@ export function ResQSwarmDashboard({
               <h1 className="text-lg font-bold tracking-tight sm:text-xl">
                 ResQSwarm AI
               </h1>
-              <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
-                PromptWars × NIAT-Aurora
-              </span>
               {scenario.incident.isSimulated ? (
                 <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
                   Simulated Operational Data
