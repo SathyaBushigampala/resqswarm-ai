@@ -1,0 +1,41 @@
+{
+  "name": "resqswarm-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ResQSwarm AI — Autonomous Emergency Response & Supply Chain Logistics Swarm",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@google/genai": "^3.8.0",
+    "@vis.gl/react-google-maps": "^1.10.2",
+    "clsx": "^2.1.1",
+    "firebase": "^11.6.0",
+    "firebase-admin": "^13.4.0",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.2.0",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@tailwindcss/postcss": "^4.1.4",
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "eslint": "^9.25.1",
+    "eslint-config-next": "^15.3.2",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

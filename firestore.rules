@@ -1,0 +1,714 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — ResQSwarm AI
+// ============================================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID ({userId})
+// Fields:
+//   - uid: string (required, 1..128 chars, must match {userId}, immutable)
+//   - email: string (required, valid email, 3..254 chars, immutable)
+//   - displayName: string (optional, 1..100 chars)
+//   - role: string (required, 'operator' | 'commander'; self-create only 'operator'; immutable for non-admins)
+//   - organization: string (optional, 1..120 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Collection: incidents/{incidentId}
+// Document ID: {incidentId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {incidentId}, immutable)
+//   - title: string (required, 3..120 chars)
+//   - disasterType: string (required, 'flood' | 'earthquake' | 'cyclone' | 'wildfire' | 'landslide' | 'industrial')
+//   - severity: int (required, 1..5)
+//   - description: string (required, 10..1000 chars)
+//   - regionName: string (required, 2..100 chars)
+//   - reportedAt: timestamp | ISO-8601 string (required, immutable)
+//   - status: string (required, 'active' | 'replanning' | 'stabilized')
+//   - isSimulated: bool (required)
+//   - center: map { lat: number (-90..90), lng: number (-180..180) } (required)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Collection: affectedZones/{zoneId}
+// Document ID: {zoneId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {zoneId}, immutable)
+//   - incidentId: string (required, 1..80 chars, immutable)
+//   - name: string (required, 2..120 chars)
+//   - nodeId: string (required, 1..80 chars)
+//   - coordinates: map { lat: number (-90..90), lng: number (-180..180) } (required)
+//   - estimatedPopulation: int (required, 0..10000000)
+//   - urgencyIndex: int (required, 1..100)
+//   - priorityTier: string (required, 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW')
+//   - priorityScore: number (required, 0..1000)
+//   - requiredSupplies: map { water, food, medical, rescue: number (0..1000000) } (required)
+//   - shelterCapacity: number (required, 0..1000000)
+//   - occupiedShelter: number (required, 0..1000000)
+//   - accessStatus: string (required, 'accessible' | 'restricted' | 'cut_off')
+//   - notes: string (required, 0..1000 chars)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// Collection: warehouses/{warehouseId}
+// Document ID: {warehouseId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {warehouseId}, immutable)
+//   - incidentId: string (optional, 1..80 chars, immutable if present)
+//   - name: string (required, 2..120 chars)
+//   - nodeId: string (required, 1..80 chars)
+//   - coordinates: map { lat: number (-90..90), lng: number (-180..180) } (required)
+//   - status: string (required, 'operational' | 'degraded' | 'offline')
+//   - inventory: map { water, food, medical, rescue: number (0..1000000) } (required)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// Collection: shelters/{shelterId}
+// Document ID: {shelterId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {shelterId}, immutable)
+//   - incidentId: string (optional, 1..80 chars, immutable if present)
+//   - name: string (required, 2..120 chars)
+//   - zoneId: string (required, 1..80 chars)
+//   - nodeId: string (required, 1..80 chars)
+//   - coordinates: map { lat: number (-90..90), lng: number (-180..180) } (required)
+//   - capacity: number (required, 0..1000000)
+//   - occupied: number (required, 0..1000000)
+//   - medicalPostReady: bool (required)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// Collection: vehicles/{vehicleId}
+// Document ID: {vehicleId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {vehicleId}, immutable)
+//   - incidentId: string (optional, 1..80 chars, immutable if present)
+//   - callsign: string (required, 2..60 chars)
+//   - type: string (required, 'amphibious_truck' | 'relief_convoy' | 'medical_van' | 'rescue_boat')
+//   - warehouseId: string (required, 1..80 chars)
+//   - currentNodeId: string (required, 1..80 chars)
+//   - status: string (required, 'available' | 'dispatched' | 'unavailable')
+//   - maxPayloadUnits: number (required, > 0 and <= 1000000)
+//   - speedKmh: number (required, > 0 and <= 300)
+//   - supportedDisasterModes: list<string> (required, 1..6 valid disaster types)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// Collection: reliefOrders/{orderId}
+// Document ID: {orderId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {orderId}, immutable)
+//   - incidentId: string (optional, 1..80 chars, immutable if present)
+//   - planId: string (optional, 1..80 chars, immutable if present)
+//   - zoneId: string (required, 1..80 chars)
+//   - zoneName: string (required, 2..120 chars)
+//   - warehouseId: string (required, 1..80 chars)
+//   - warehouseName: string (required, 2..120 chars)
+//   - vehicleId: string (required, 1..80 chars)
+//   - vehicleCallsign: string (required, 2..60 chars)
+//   - allocatedSupplies: map { water, food, medical, rescue: number (0..1000000) } (required)
+//   - totalUnits: number (required, 0..4000000)
+//   - unmetDemand: map { water, food, medical, rescue: number (0..1000000) } (required)
+//   - route: map ComputedRoute (optional)
+//   - rejectedAlternatives: list (optional, max 20 items)
+//   - deliveryStatus: string (required, 'scheduled' | 'in_transit' | 'rerouted' | 'blocked' | 'unfulfilled')
+//   - decisionRationale: string (required, 1..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (optional, immutable if present)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// Collection: responsePlans/{planId}
+// Document ID: {planId} (1..80 chars)
+// Fields:
+//   - id: string (required, 1..80 chars, must match {planId}, immutable)
+//   - incidentId: string (required, 1..80 chars, immutable)
+//   - version: int (required, 1..10000)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - operationalSummary: string (required, 1..2000 chars)
+//   - totalUnitsAllocated: number (required, 0..10000000)
+//   - vehiclesDeployed: int (required, 0..10000)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// Collection: agentRuns/{runId}
+// Document ID: {runId} (1..120 chars)
+// Fields:
+//   - id: string (required, 1..120 chars, must match {runId}, immutable)
+//   - planId: string (required, 1..80 chars, immutable)
+//   - incidentId: string (required, 1..80 chars, immutable)
+//   - agentId: string (required, valid AgentId enum, immutable)
+//   - agentName: string (required, 2..100 chars)
+//   - order: int (required, 1..20)
+//   - status: string (required, 'pending' | 'running' | 'completed' | 'failed' | 'fallback')
+//   - durationMs: number (required, 0..3600000)
+//   - usedGemini: bool (required)
+//   - modelUsed: string (required, 1..80 chars)
+//   - validationPassed: bool (required)
+//   - summary: string (required, 0..2000 chars)
+//   - startedAt: timestamp | ISO-8601 string (required, immutable)
+//   - completedAt: timestamp | ISO-8601 string (optional)
+//   - ownerId: string (required, 1..128 chars, equals auth.uid on create for non-admins, immutable)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Default Deny
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+             (request.auth.token.admin == true ||
+              request.auth.token.role == 'commander');
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+             (('ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
+              ('uid' in resource.data && resource.data.uid == request.auth.uid));
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function ownerIdUnchanged() {
+      return 'ownerId' in request.resource.data &&
+             (request.resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    function ownerIdNotModified() {
+      return 'ownerId' in request.resource.data &&
+             'ownerId' in resource.data &&
+             request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return field in request.resource.data &&
+             isValidString(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             isValidString(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() >= 10 &&
+             url.size() <= 2048 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() >= 19 &&
+             dateStr.size() <= 40 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidTimestampOrDate(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    function isPositive(field) {
+      return field in request.resource.data &&
+             request.resource.data[field] is number &&
+             request.resource.data[field] > 0;
+    }
+
+    function isNonNegativeRange(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidMap(mapData, allowedKeys) {
+      return mapData is map && mapData.keys().hasOnly(allowedKeys);
+    }
+
+    // ========================================================================
+    // Shared Domain Value Validators
+    // ========================================================================
+
+    function isValidDisasterType(val) {
+      return val in ['flood', 'earthquake', 'cyclone', 'wildfire', 'landslide', 'industrial'];
+    }
+
+    function isValidPriorityTier(val) {
+      return val in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+    }
+
+    function isValidGeoPoint(geo) {
+      return geo is map &&
+             geo.keys().hasAll(['lat', 'lng']) &&
+             geo.keys().hasOnly(['lat', 'lng']) &&
+             geo.lat is number && geo.lat >= -90 && geo.lat <= 90 &&
+             geo.lng is number && geo.lng >= -180 && geo.lng <= 180;
+    }
+
+    function isValidSupplyQuantities(supplies) {
+      return supplies is map &&
+             supplies.keys().hasAll(['water', 'food', 'medical', 'rescue']) &&
+             supplies.keys().hasOnly(['water', 'food', 'medical', 'rescue']) &&
+             isNonNegativeRange(supplies.water, 1000000) &&
+             isNonNegativeRange(supplies.food, 1000000) &&
+             isNonNegativeRange(supplies.medical, 1000000) &&
+             isNonNegativeRange(supplies.rescue, 1000000);
+    }
+
+    function isValidComputedRoute(route) {
+      return route is map &&
+             route.keys().hasAll([
+               'originNodeId', 'destinationNodeId', 'nodeIds',
+               'steps', 'totalDistanceKm', 'totalMinutes', 'feasible'
+             ]) &&
+             route.keys().hasOnly([
+               'originNodeId', 'destinationNodeId', 'nodeIds',
+               'steps', 'totalDistanceKm', 'totalMinutes', 'feasible', 'rejectionReason'
+             ]) &&
+             isValidString(route.originNodeId, 1, 80) &&
+             isValidString(route.destinationNodeId, 1, 80) &&
+             isValidList(route.nodeIds, 50) &&
+             isValidList(route.steps, 50) &&
+             isNonNegativeRange(route.totalDistanceKm, 100000) &&
+             isNonNegativeRange(route.totalMinutes, 100000) &&
+             route.feasible is bool &&
+             (!('rejectionReason' in route) || isValidString(route.rejectionReason, 0, 300));
+    }
+
+    // ========================================================================
+    // Domain Document Validators (Called on BOTH create and update)
+    // ========================================================================
+
+    function isValidUser(data, userId) {
+      let required = ['uid', 'email', 'role', 'createdAt'];
+      let allowed = ['uid', 'email', 'displayName', 'role', 'organization', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.uid, 1, 128) &&
+             data.uid == userId &&
+             isValidEmail(data.email) &&
+             data.role in ['operator', 'commander'] &&
+             isValidTimestampOrDate(data.createdAt) &&
+             (!('displayName' in data) || isValidString(data.displayName, 1, 100)) &&
+             (!('organization' in data) || isValidString(data.organization, 1, 120)) &&
+             (!('updatedAt' in data) || isValidTimestampOrDate(data.updatedAt));
+    }
+
+    function isValidIncident(data, incidentId) {
+      let required = [
+        'id', 'title', 'disasterType', 'severity', 'description',
+        'regionName', 'reportedAt', 'status', 'isSimulated', 'center', 'ownerId'
+      ];
+      let allowed = [
+        'id', 'title', 'disasterType', 'severity', 'description',
+        'regionName', 'reportedAt', 'status', 'isSimulated', 'center', 'ownerId', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == incidentId &&
+             isValidString(data.title, 3, 120) &&
+             isValidDisasterType(data.disasterType) &&
+             data.severity is int && data.severity >= 1 && data.severity <= 5 &&
+             isValidString(data.description, 10, 1000) &&
+             isValidString(data.regionName, 2, 100) &&
+             isValidTimestampOrDate(data.reportedAt) &&
+             data.status in ['active', 'replanning', 'stabilized'] &&
+             data.isSimulated is bool &&
+             isValidGeoPoint(data.center) &&
+             isValidString(data.ownerId, 1, 128) &&
+             (!('updatedAt' in data) || isValidTimestampOrDate(data.updatedAt));
+    }
+
+    function isValidIncidentStatusTransition() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      return prev == next ||
+             (prev == 'active' && next in ['replanning', 'stabilized']) ||
+             (prev == 'replanning' && next in ['active', 'stabilized']) ||
+             (prev == 'stabilized' && next in ['replanning', 'active']);
+    }
+
+    function isValidAffectedZone(data, zoneId) {
+      let required = [
+        'id', 'incidentId', 'name', 'nodeId', 'coordinates',
+        'estimatedPopulation', 'urgencyIndex', 'priorityTier', 'priorityScore',
+        'requiredSupplies', 'shelterCapacity', 'occupiedShelter',
+        'accessStatus', 'notes', 'ownerId'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(required) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == zoneId &&
+             isValidString(data.incidentId, 1, 80) &&
+             isValidString(data.name, 2, 120) &&
+             isValidString(data.nodeId, 1, 80) &&
+             isValidGeoPoint(data.coordinates) &&
+             data.estimatedPopulation is int &&
+             data.estimatedPopulation >= 0 &&
+             data.estimatedPopulation <= 10000000 &&
+             data.urgencyIndex is int &&
+             data.urgencyIndex >= 1 &&
+             data.urgencyIndex <= 100 &&
+             isValidPriorityTier(data.priorityTier) &&
+             isNonNegativeRange(data.priorityScore, 1000) &&
+             isValidSupplyQuantities(data.requiredSupplies) &&
+             isNonNegativeRange(data.shelterCapacity, 1000000) &&
+             isNonNegativeRange(data.occupiedShelter, 1000000) &&
+             data.accessStatus in ['accessible', 'restricted', 'cut_off'] &&
+             isValidString(data.notes, 0, 1000) &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidWarehouse(data, warehouseId) {
+      let required = ['id', 'name', 'nodeId', 'coordinates', 'status', 'inventory', 'ownerId'];
+      let allowed = ['id', 'incidentId', 'name', 'nodeId', 'coordinates', 'status', 'inventory', 'ownerId'];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == warehouseId &&
+             (!('incidentId' in data) || isValidString(data.incidentId, 1, 80)) &&
+             isValidString(data.name, 2, 120) &&
+             isValidString(data.nodeId, 1, 80) &&
+             isValidGeoPoint(data.coordinates) &&
+             data.status in ['operational', 'degraded', 'offline'] &&
+             isValidSupplyQuantities(data.inventory) &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidShelter(data, shelterId) {
+      let required = [
+        'id', 'name', 'zoneId', 'nodeId', 'coordinates',
+        'capacity', 'occupied', 'medicalPostReady', 'ownerId'
+      ];
+      let allowed = [
+        'id', 'incidentId', 'name', 'zoneId', 'nodeId', 'coordinates',
+        'capacity', 'occupied', 'medicalPostReady', 'ownerId'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == shelterId &&
+             (!('incidentId' in data) || isValidString(data.incidentId, 1, 80)) &&
+             isValidString(data.name, 2, 120) &&
+             isValidString(data.zoneId, 1, 80) &&
+             isValidString(data.nodeId, 1, 80) &&
+             isValidGeoPoint(data.coordinates) &&
+             isNonNegativeRange(data.capacity, 1000000) &&
+             isNonNegativeRange(data.occupied, 1000000) &&
+             data.medicalPostReady is bool &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidVehicle(data, vehicleId) {
+      let required = [
+        'id', 'callsign', 'type', 'warehouseId', 'currentNodeId',
+        'status', 'maxPayloadUnits', 'speedKmh', 'supportedDisasterModes', 'ownerId'
+      ];
+      let allowed = [
+        'id', 'incidentId', 'callsign', 'type', 'warehouseId', 'currentNodeId',
+        'status', 'maxPayloadUnits', 'speedKmh', 'supportedDisasterModes', 'ownerId'
+      ];
+      let validModes = ['flood', 'earthquake', 'cyclone', 'wildfire', 'landslide', 'industrial'];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == vehicleId &&
+             (!('incidentId' in data) || isValidString(data.incidentId, 1, 80)) &&
+             isValidString(data.callsign, 2, 60) &&
+             data.type in ['amphibious_truck', 'relief_convoy', 'medical_van', 'rescue_boat'] &&
+             isValidString(data.warehouseId, 1, 80) &&
+             isValidString(data.currentNodeId, 1, 80) &&
+             data.status in ['available', 'dispatched', 'unavailable'] &&
+             data.maxPayloadUnits is number &&
+             data.maxPayloadUnits > 0 &&
+             data.maxPayloadUnits <= 1000000 &&
+             data.speedKmh is number &&
+             data.speedKmh > 0 &&
+             data.speedKmh <= 300 &&
+             data.supportedDisasterModes is list &&
+             data.supportedDisasterModes.size() >= 1 &&
+             data.supportedDisasterModes.size() <= 6 &&
+             data.supportedDisasterModes.hasOnly(validModes) &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidReliefOrder(data, orderId) {
+      let required = [
+        'id', 'zoneId', 'zoneName', 'warehouseId', 'warehouseName',
+        'vehicleId', 'vehicleCallsign', 'allocatedSupplies', 'totalUnits',
+        'unmetDemand', 'deliveryStatus', 'decisionRationale', 'ownerId'
+      ];
+      let allowed = [
+        'id', 'incidentId', 'planId', 'zoneId', 'zoneName', 'warehouseId', 'warehouseName',
+        'vehicleId', 'vehicleCallsign', 'allocatedSupplies', 'totalUnits',
+        'unmetDemand', 'route', 'rejectedAlternatives', 'deliveryStatus',
+        'decisionRationale', 'createdAt', 'updatedAt', 'ownerId'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == orderId &&
+             (!('incidentId' in data) || isValidString(data.incidentId, 1, 80)) &&
+             (!('planId' in data) || isValidString(data.planId, 1, 80)) &&
+             isValidString(data.zoneId, 1, 80) &&
+             isValidString(data.zoneName, 2, 120) &&
+             isValidString(data.warehouseId, 1, 80) &&
+             isValidString(data.warehouseName, 2, 120) &&
+             isValidString(data.vehicleId, 1, 80) &&
+             isValidString(data.vehicleCallsign, 2, 60) &&
+             isValidSupplyQuantities(data.allocatedSupplies) &&
+             isNonNegativeRange(data.totalUnits, 4000000) &&
+             isValidSupplyQuantities(data.unmetDemand) &&
+             (!('route' in data) || isValidComputedRoute(data.route)) &&
+             (!('rejectedAlternatives' in data) || isValidList(data.rejectedAlternatives, 20)) &&
+             data.deliveryStatus in ['scheduled', 'in_transit', 'rerouted', 'blocked', 'unfulfilled'] &&
+             isValidString(data.decisionRationale, 1, 1000) &&
+             (!('createdAt' in data) || isValidTimestampOrDate(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidTimestampOrDate(data.updatedAt)) &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidDeliveryStatusTransition() {
+      let prev = resource.data.deliveryStatus;
+      let next = request.resource.data.deliveryStatus;
+      return prev == next ||
+             (prev == 'scheduled' && next in ['in_transit', 'rerouted', 'blocked', 'unfulfilled']) ||
+             (prev == 'in_transit' && next in ['rerouted', 'blocked']) ||
+             (prev == 'rerouted' && next in ['in_transit', 'blocked']) ||
+             (prev == 'blocked' && next in ['rerouted', 'unfulfilled']) ||
+             (prev == 'unfulfilled' && next == 'scheduled');
+    }
+
+    function isValidResponsePlan(data, planId) {
+      let required = [
+        'id', 'incidentId', 'version', 'createdAt', 'operationalSummary',
+        'totalUnitsAllocated', 'vehiclesDeployed', 'ownerId'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(required) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == planId &&
+             isValidString(data.incidentId, 1, 80) &&
+             data.version is int && data.version >= 1 && data.version <= 10000 &&
+             isValidTimestampOrDate(data.createdAt) &&
+             isValidString(data.operationalSummary, 1, 2000) &&
+             isNonNegativeRange(data.totalUnitsAllocated, 10000000) &&
+             data.vehiclesDeployed is int &&
+             data.vehiclesDeployed >= 0 &&
+             data.vehiclesDeployed <= 10000 &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidAgentRun(data, runId) {
+      let required = [
+        'id', 'planId', 'incidentId', 'agentId', 'agentName', 'order',
+        'status', 'durationMs', 'usedGemini', 'modelUsed', 'validationPassed',
+        'summary', 'startedAt', 'ownerId'
+      ];
+      let allowed = [
+        'id', 'planId', 'incidentId', 'agentId', 'agentName', 'order',
+        'status', 'durationMs', 'usedGemini', 'modelUsed', 'validationPassed',
+        'summary', 'startedAt', 'completedAt', 'ownerId'
+      ];
+      let validAgentIds = [
+        'situation-intelligence',
+        'impact-assessment',
+        'inventory-intelligence',
+        'route-intelligence',
+        'relief-planning',
+        'coordination-orchestrator'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             isValidString(data.id, 1, 120) &&
+             data.id == runId &&
+             isValidString(data.planId, 1, 80) &&
+             isValidString(data.incidentId, 1, 80) &&
+             data.agentId in validAgentIds &&
+             isValidString(data.agentName, 2, 100) &&
+             data.order is int && data.order >= 1 && data.order <= 20 &&
+             data.status in ['pending', 'running', 'completed', 'failed', 'fallback'] &&
+             isNonNegativeRange(data.durationMs, 3600000) &&
+             data.usedGemini is bool &&
+             isValidString(data.modelUsed, 1, 80) &&
+             data.validationPassed is bool &&
+             isValidString(data.summary, 0, 2000) &&
+             isValidTimestampOrDate(data.startedAt) &&
+             (!('completedAt' in data) || isValidTimestampOrDate(data.completedAt)) &&
+             isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidAgentStatusTransition() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      return prev == next ||
+             (prev == 'pending' && next in ['running', 'completed', 'failed', 'fallback']) ||
+             (prev == 'running' && next in ['completed', 'failed', 'fallback']);
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // User profiles contain PII (email) -> strictly owner-only read; no role self-escalation
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isAuthenticated() &&
+                       isValidUser(request.resource.data, userId) &&
+                       ((isOwner(userId) && uidUnchanged() && request.resource.data.role == 'operator') || isAdmin());
+      allow update: if isAuthenticated() &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['uid', 'email', 'createdAt']) &&
+                       isValidUser(request.resource.data, userId) &&
+                       ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      allow delete: if isOwner(userId);
+    }
+
+    match /incidents/{incidentId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidIncident(request.resource.data, incidentId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'ownerId', 'reportedAt']) &&
+                       isValidIncidentStatusTransition() &&
+                       isValidIncident(request.resource.data, incidentId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /affectedZones/{zoneId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidAffectedZone(request.resource.data, zoneId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'incidentId', 'ownerId']) &&
+                       isValidAffectedZone(request.resource.data, zoneId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /warehouses/{warehouseId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidWarehouse(request.resource.data, warehouseId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'incidentId', 'ownerId']) &&
+                       isValidWarehouse(request.resource.data, warehouseId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /shelters/{shelterId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidShelter(request.resource.data, shelterId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'incidentId', 'ownerId']) &&
+                       isValidShelter(request.resource.data, shelterId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /vehicles/{vehicleId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidVehicle(request.resource.data, vehicleId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'incidentId', 'ownerId']) &&
+                       isValidVehicle(request.resource.data, vehicleId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /reliefOrders/{orderId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidReliefOrder(request.resource.data, orderId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'incidentId', 'planId', 'createdAt', 'ownerId']) &&
+                       isValidDeliveryStatusTransition() &&
+                       isValidReliefOrder(request.resource.data, orderId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /responsePlans/{planId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidResponsePlan(request.resource.data, planId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'incidentId', 'createdAt', 'ownerId']) &&
+                       request.resource.data.version >= resource.data.version &&
+                       isValidResponsePlan(request.resource.data, planId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /agentRuns/{runId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() &&
+                       ownerIdUnchanged() &&
+                       isValidAgentRun(request.resource.data, runId);
+      allow update: if (isDocOwner() || isAdmin()) &&
+                       ownerIdNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'planId', 'incidentId', 'agentId', 'startedAt', 'ownerId']) &&
+                       isValidAgentStatusTransition() &&
+                       isValidAgentRun(request.resource.data, runId);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+  }
+}
