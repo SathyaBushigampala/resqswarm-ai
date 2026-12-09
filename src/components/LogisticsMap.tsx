@@ -572,10 +572,52 @@ export function LogisticsMap({
     googleMapsKeyConfigured ? "google" : "tactical"
   );
   const [focusedCoords, setFocusedCoords] = useState(scenario.incident.center);
+  const [userLocation, setUserLocation] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   useEffect(() => {
     setFocusedCoords(scenario.incident.center);
   }, [scenario.incident.id, scenario.incident.center]);
+
+  const requestLiveLocation = () => {
+    if (typeof window === "undefined" || !("geolocation" in navigator)) {
+      setGeoError("Browser geolocation is not supported on this device.");
+      return;
+    }
+    setLocating(true);
+    setGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          lat: Math.round(pos.coords.latitude * 100000) / 100000,
+          lng: Math.round(pos.coords.longitude * 100000) / 100000,
+        };
+        setUserLocation(coords);
+        setFocusedCoords(coords);
+        setLocating(false);
+      },
+      (err) => {
+        setGeoError(
+          err.code === err.PERMISSION_DENIED
+            ? "Location permission denied. Allow location access in your browser to center on your live position."
+            : "Unable to acquire live GPS location right now."
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  };
+
+  useEffect(() => {
+    if (viewMode === "google" && !userLocation) {
+      requestLiveLocation();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode]);
 
   const allocations = scenario.currentPlan?.relief.allocations ?? [];
 
@@ -670,9 +712,21 @@ export function LogisticsMap({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
               <span>
-                <strong>Google Maps Street View:</strong> Jump to any depot or affected zone below. (Add <code className="font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> for live <code className="font-mono">Route.computeRoutes()</code> polylines.)
+                <strong>Google Maps Live:</strong>{" "}
+                {userLocation
+                  ? `Centered on your live location (${userLocation.lat}, ${userLocation.lng}).`
+                  : `Showing ${scenario.incident.regionName} (${focusedCoords.lat}, ${focusedCoords.lng}).`}
               </span>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={requestLiveLocation}
+                  disabled={locating}
+                  className="inline-flex items-center gap-1 rounded bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                >
+                  <MapPin className="h-3 w-3" aria-hidden="true" />
+                  {locating ? "Locating..." : "Use My Live Location"}
+                </button>
                 {scenario.zones.map((z) => (
                   <button
                     key={z.id}
@@ -695,10 +749,18 @@ export function LogisticsMap({
                 ))}
               </div>
             </div>
+            {geoError ? (
+              <div
+                role="alert"
+                className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900"
+              >
+                {geoError}
+              </div>
+            ) : null}
             <div className="h-[380px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
               <iframe
                 title={`Google Maps view for ${scenario.incident.regionName}`}
-                src={`https://maps.google.com/maps?q=${focusedCoords.lat},${focusedCoords.lng}&z=13&output=embed`}
+                src={`https://maps.google.com/maps?q=${focusedCoords.lat},${focusedCoords.lng}&z=14&output=embed`}
                 className="h-full w-full border-0"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
