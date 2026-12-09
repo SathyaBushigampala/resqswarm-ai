@@ -280,8 +280,19 @@ export interface ResponsePlan {
   planDiff?: PlanDiff;
 }
 
+export interface WeatherTelemetry {
+  condition: string;
+  rainfallMmPerHr: number;
+  windSpeedKmh: number;
+  floodCrestMeters: number;
+  visibilityKm: number;
+  advisoryLevel: "WATCH" | "WARNING" | "EMERGENCY";
+  updatedAt: string;
+}
+
 export interface EmergencyScenarioState {
   incident: EmergencyIncident;
+  weather?: WeatherTelemetry;
   zones: AffectedZone[];
   warehouses: Warehouse[];
   shelters: Shelter[];

@@ -445,6 +445,15 @@ export function createFloodDemoScenario(): EmergencyScenarioState {
 
   return {
     incident,
+    weather: {
+      condition: "Heavy Monsoon Cloudburst",
+      rainfallMmPerHr: 68,
+      windSpeedKmh: 54,
+      floodCrestMeters: 1.4,
+      visibilityKm: 2.1,
+      advisoryLevel: "EMERGENCY",
+      updatedAt: "2026-12-09T06:00:00.000Z",
+    },
     zones,
     warehouses,
     shelters,
